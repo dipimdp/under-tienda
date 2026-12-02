@@ -1418,3 +1418,182 @@ window.undCuotas = function (monto) {
     setTimeout(reintentar, 300);
   })();
 })();
+
+/* UNDER - Inicio: sección "Armá tu combo" (bermuda sastrera + remera Henley) debajo del carrusel principal.
+   Se eligen color y talle de cada prenda y un solo botón agrega las dos al carrito. Los precios salen de la tienda (no hay que editarlos acá);
+   el total muestra la suma al 20% de transferencia/efectivo. Envío gratis a todo el país: lo calcula Empretienda con el precio de lista.
+   Para cambiar qué prendas entran: editar SLOTS (esTipo recibe el producto de window.undProductos). */
+(function () {
+  if (location.pathname !== '/') return;
+  var DESC = 0.8; // 20% por transferencia / efectivo
+  var SLOTS = [
+    { id: 'b', titulo: '1. Elegí tu bermuda', esTipo: function (p) { return p.tipo === 'bermuda'; } },
+    { id: 'h', titulo: '2. Elegí tu Henley', esTipo: function (p) { return /^\/remeras\/henley\//.test(p.link); } }
+  ];
+  var sel = {}; // por slot: { p: producto, s: stock elegido }
+
+  var st = document.createElement('style');
+  st.textContent =
+    '.und-cb{max-width:1500px;margin:36px auto 28px;padding:0 16px;font-family:"Work Sans",sans-serif;color:#111}' +
+    '.und-cb__t{margin:0;font:700 22px/1.2 Montserrat,sans-serif;letter-spacing:.02em;text-transform:uppercase}' +
+    '.und-cb__s{display:block;margin:4px 0 16px;font-size:13px;color:#555}' +
+    '.und-cb__g{display:grid;grid-template-columns:1fr 1fr;gap:28px}' +
+    '.und-cb__h{margin:0 0 10px;font:600 12px "Work Sans",sans-serif;letter-spacing:.8px;text-transform:uppercase}' +
+    '.und-cb__k{display:flex;gap:10px;overflow-x:auto;padding:3px 3px 8px;scrollbar-width:thin}' +
+    '.und-cb__c{flex:0 0 150px;border:1px solid #e3e3e3;border-radius:10px;background:#fff;padding:0 0 8px;text-align:left;cursor:pointer;overflow:hidden;font:inherit;color:inherit}' +
+    '.und-cb__c img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#f2f2f2}' +
+    '.und-cb__c b{display:block;margin:8px 10px 0;font:500 11px/1.3 "Work Sans",sans-serif;letter-spacing:.3px;text-transform:uppercase}' +
+    '.und-cb__c i{display:block;margin:3px 10px 0;font:400 11px "Work Sans",sans-serif;font-style:normal;color:#666}' +
+    '.und-cb__c.on{border-color:#2e6044;box-shadow:0 0 0 2px #2e6044}' +
+    '.und-cb__z{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
+    '.und-cb__z button{min-width:40px;height:34px;padding:0 10px;border:1px solid #d6d6d6;border-radius:4px;background:#fff;font:400 12px "Work Sans",sans-serif;color:#111;cursor:pointer}' +
+    '.und-cb__z button.on{background:#111;border-color:#111;color:#fff}' +
+    '.und-cb__z button:disabled{opacity:.35;text-decoration:line-through;cursor:default}' +
+    '.und-cb__f{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:20px;padding:16px 18px;border-radius:14px;background:#f6f6f4}' +
+    '.und-cb__tot{font-size:13px;line-height:1.5;color:#444}' +
+    '.und-cb__tot strong{display:block;font:700 24px/1.2 Montserrat,sans-serif;color:#111}' +
+    '.und-cb__tot em{font-style:normal;color:#2e6044;font-weight:600}' +
+    '.und-cb__go{height:48px;padding:0 28px;border:0;border-radius:999px;background:#2e6044;color:#fff;font:600 12px "Work Sans",sans-serif;letter-spacing:1px;text-transform:uppercase;cursor:pointer}' +
+    '.und-cb__go:disabled{background:#bdbdbd;cursor:default}' +
+    '.und-cb__e{width:100%;font-size:12px;color:#c0392b}' +
+    '@media(max-width:959px){.und-cb__g{grid-template-columns:1fr;gap:20px}.und-cb__t{font-size:18px}.und-cb__go{width:100%}}';
+  document.head.appendChild(st);
+
+  function plata(n) { return '$' + Math.round(n).toLocaleString('es-AR'); }
+  function hay(p) { return p.stock.filter(function (s) { return s.hay; }); }
+  function precioDe(p) { return Math.min.apply(null, hay(p).map(function (s) { return s.precio; })); }
+
+  // Nombre corto del color: se saca la parte del nombre que repiten todos los productos del grupo.
+  function cortos(lista) {
+    var ps = lista.map(function (p) { return p.nombre.split(/\s+/); });
+    var n = 0;
+    while (ps.every(function (w) { return w.length > n + 1 && w[n].toLowerCase() === ps[0][n].toLowerCase(); })) n++;
+    return lista.map(function (p, i) { return ps[i].slice(n).join(' ') || p.nombre; });
+  }
+
+  function armar(todos) {
+    var ancla = document.querySelector('section.block-carrousel') || document.querySelector('section.block-products-feed');
+    if (!ancla) return false;
+    var grupos = SLOTS.map(function (sl) { return todos.filter(sl.esTipo); });
+    if (grupos.some(function (g) { return !g.length; })) return true;
+
+    var sec = document.createElement('section');
+    sec.className = 'und-cb';
+    sec.innerHTML =
+      '<h2 class="und-cb__t">Armá tu combo</h2>' +
+      '<span class="und-cb__s">Bermuda sastrera + remera Henley · envío gratis a todo el país</span>' +
+      '<div class="und-cb__g"></div>' +
+      '<div class="und-cb__f"><div class="und-cb__tot"></div><button type="button" class="und-cb__go">Agregar combo al carrito</button><div class="und-cb__e"></div></div>';
+    var cuadro = sec.querySelector('.und-cb__g');
+    var tot = sec.querySelector('.und-cb__tot');
+    var go = sec.querySelector('.und-cb__go');
+    var err = sec.querySelector('.und-cb__e');
+
+    function resumen() {
+      var ok = SLOTS.every(function (sl) { return sel[sl.id] && sel[sl.id].s; });
+      var lista = 0;
+      SLOTS.forEach(function (sl) { if (sel[sl.id]) lista += sel[sl.id].s ? sel[sl.id].s.precio : precioDe(sel[sl.id].p); });
+      var cu = window.undCuotas ? window.undCuotas(lista).html : '';
+      tot.innerHTML = '<strong>' + plata(lista * DESC) + '</strong>por transferencia o efectivo · <em>envío gratis</em><br>' +
+        'Precio de lista ' + plata(lista) + (cu ? ' · ' + cu : '');
+      go.disabled = !ok;
+      go.textContent = ok ? 'Agregar combo al carrito' : 'Elegí color y talle de cada prenda';
+    }
+
+    SLOTS.forEach(function (sl, i) {
+      var lista = grupos[i];
+      var nombres = cortos(lista);
+      var col = document.createElement('div');
+      col.innerHTML = '<h3 class="und-cb__h"></h3><div class="und-cb__k"></div><div class="und-cb__z"></div>';
+      col.querySelector('.und-cb__h').textContent = sl.titulo;
+      var fila = col.querySelector('.und-cb__k');
+      var talles = col.querySelector('.und-cb__z');
+
+      function pintarTalles() {
+        talles.innerHTML = '';
+        var cur = sel[sl.id];
+        cur.p.stock.forEach(function (s) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = s.talle;
+          b.disabled = !s.hay;
+          if (cur.s === s) b.className = 'on';
+          b.onclick = function () { cur.s = s; pintarTalles(); resumen(); };
+          talles.appendChild(b);
+        });
+      }
+
+      lista.forEach(function (p, j) {
+        var c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'und-cb__c';
+        c.innerHTML = '<img alt=""><b></b><i></i>';
+        c.querySelector('img').src = p.img;
+        c.querySelector('b').textContent = nombres[j];
+        c.querySelector('i').textContent = plata(precioDe(p) * DESC) + ' transf.';
+        c.onclick = function () {
+          [].forEach.call(fila.children, function (x) { x.classList.remove('on'); });
+          c.classList.add('on');
+          var anterior = sel[sl.id] && sel[sl.id].s;
+          sel[sl.id] = { p: p, s: null };
+          // Si el talle elegido también existe en el nuevo color, se conserva.
+          if (anterior) sel[sl.id].s = p.stock.filter(function (s) { return s.hay && s.talle === anterior.talle; })[0] || null;
+          pintarTalles();
+          resumen();
+        };
+        fila.appendChild(c);
+        if (j === 0) { c.classList.add('on'); sel[sl.id] = { p: p, s: null }; }
+      });
+      pintarTalles();
+      cuadro.appendChild(col);
+    });
+
+    function pedir(p, s) {
+      return new Promise(function (res, rej) {
+        var x = new XMLHttpRequest();
+        x.open('POST', '/v4/cart/add');
+        x.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
+        x.setRequestHeader('X-CSRF-TOKEN', window.csrf_token);
+        x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        x.onload = function () {
+          var r = {};
+          try { r = JSON.parse(x.responseText); } catch (e) {}
+          if (x.status === 200 && r.data) res(r.data);
+          else rej(new Error((r.message && r.message.description) || 'No se pudo agregar ' + p.nombre + '.'));
+        };
+        x.onerror = function () { rej(new Error('Sin conexión. Probá de nuevo.')); };
+        x.send('product=' + p.id + '&stock=' + s.id + '&atributos-0=' + encodeURIComponent(s.talle) + '&quantity=1');
+      });
+    }
+
+    go.onclick = function () {
+      err.textContent = '';
+      go.disabled = true;
+      go.textContent = 'Agregando…';
+      var a = sel.b, b = sel.h;
+      pedir(a.p, a.s).then(function () { return pedir(b.p, b.s); }).then(function (d) {
+        if (typeof window.build_cart === 'function') window.build_cart(d, false, []);
+        else if (typeof window.undAlAgregar === 'function') window.undAlAgregar(d);
+        try { if (window.UIkit && document.getElementById('cart-sidenav')) window.UIkit.offcanvas('#cart-sidenav').show(); } catch (e) {}
+        resumen();
+      }).catch(function (e) {
+        err.textContent = e.message;
+        resumen();
+      });
+    };
+
+    resumen();
+    ancla.after(sec);
+    return true;
+  }
+
+  var intentos = 0;
+  (function reintentar() {
+    if (document.querySelector('.und-cb')) return;
+    if (!window.undProductos || !(document.querySelector('section.block-carrousel') || document.querySelector('section.block-products-feed'))) {
+      if (++intentos > 40) return;
+      return setTimeout(reintentar, 300);
+    }
+    window.undProductos().then(function (t) { armar(t); }).catch(function () {});
+  })();
+})();
