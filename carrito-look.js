@@ -1010,7 +1010,8 @@ window.undCuotas = function (monto) {
     var cuo = (document.querySelector('.product-vip__promo-installments-value') || document.querySelector('.product-vip__promo-installments') || {}).textContent || '';
     var m = cuo.match(/(\d+)\s*cuotas?[^$]*\$\s*([\d.,]+)/i);
     var anuncio = (document.querySelector('.header-announcement__text') || {}).textContent || '';
-    var g = anuncio.match(/GRATIS DESDE \$([\d.]+)/i);
+    // Los mensajes de la barra se pegan sin espacio ("$99.999" + "3 CUOTAS..."): hay que leer solo miles con punto, no cualquier dígito que siga.
+    var g = anuncio.match(/GRATIS DESDE \$(\d{1,3}(?:\.\d{3})*)/i);
     var umbral = g ? num(g[1].replace(/\./g, '')) : 0;
     var key = [lista, fin, m ? m[1] + m[2] : '', umbral].join('|');
     var el = document.getElementById('und-pp');
@@ -1038,8 +1039,8 @@ window.undCuotas = function (monto) {
     }
     if (umbral) {
       h += '<div class="row">' + ICO_ENVIO + '<div>' + (lista >= umbral
-        ? '<b>¡Tenés envío gratis!</b> a sucursal en este producto'
-        : '<b>Envío gratis</b> a sucursal desde <b class="k">' + money(umbral) + '</b> · te faltan <b class="k">' + money(umbral - lista) + '</b>') + '</div></div>';
+        ? '<b>¡Tenés envío gratis!</b> a domicilio en este producto'
+        : '<b>Envío gratis</b> a domicilio desde <b class="k">' + money(umbral) + '</b> · te faltan <b class="k">' + money(umbral - lista) + '</b>') + '</div></div>';
     }
     h += '</div>';
     // Compra por WhatsApp en todas las fichas: evita el formulario del checkout (DNI y domicilio) cuando alguien prefiere coordinar por mensaje.
